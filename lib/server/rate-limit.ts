@@ -56,3 +56,25 @@ export function registerFailure(key: string) {
 export function resetRateLimit(key: string) {
   attempts.delete(key);
 }
+
+/* ---------- Cota por janela (uso geral) ---------- */
+
+const cotas = new Map<string, number[]>();
+
+/**
+ * Conta um uso de `key` e diz se ainda está dentro de `limite` usos por
+ * `janelaMs`. Serve para recursos caros, como o assistente de IA.
+ */
+export function consumirCota(key: string, limite: number, janelaMs: number): { allowed: boolean; retryAfterSeconds: number } {
+  const now = Date.now();
+  const recentes = (cotas.get(key) ?? []).filter((instante) => now - instante < janelaMs);
+
+  if (recentes.length >= limite) {
+    cotas.set(key, recentes);
+    return { allowed: false, retryAfterSeconds: Math.ceil((recentes[0] + janelaMs - now) / 1000) };
+  }
+
+  recentes.push(now);
+  cotas.set(key, recentes);
+  return { allowed: true, retryAfterSeconds: 0 };
+}

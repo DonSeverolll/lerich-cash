@@ -1,19 +1,22 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowUpDown, Download, LoaderCircle, Pencil, Plus, ReceiptText, Search, Trash2 } from 'lucide-react';
+import { ArrowUpDown, Download, Pencil, Plus, ReceiptText, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import type { DadosFinanceiros, Transaction, TransactionStatus, TransactionType } from '@/types';
 
 import { chamarApi, deInputData, paraInputData } from '@/lib/api-client';
+import { baixarCsv, hojeIso, numeroCsv } from '@/lib/csv';
 import { corDeCategoria, paletaGrafico } from '@/lib/chart-theme';
 import { useTema } from '@/components/theme/theme-provider';
 import { currencyBRL, formatDate } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Dialog,
   DialogContent,
@@ -23,6 +26,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -32,6 +36,9 @@ type StatusFiltro = 'TODOS' | TransactionStatus;
 type Ordenacao = 'data-desc' | 'data-asc' | 'valor-desc' | 'valor-asc';
 
 const PAGINA = 12;
+
+const rotuloStatus: Record<TransactionStatus, string> = { EFETIVADA: 'Efetivada', PENDENTE: 'Pendente' };
+const rotuloTipo: Record<TransactionType, string> = { RECEITA: 'Receita', DESPESA: 'Despesa' };
 
 export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
   const router = useRouter();
@@ -48,6 +55,15 @@ export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
   const [criando, setCriando] = useState(false);
   const [removendo, setRemovendo] = useState<Transaction | null>(null);
   const [pendente, setPendente] = useState(false);
+  const [alternandoId, setAlternandoId] = useState<string | null>(null);
+
+  /** Qualquer mudança de filtro volta para a primeira página. */
+  function filtrar<T>(definir: (valor: T) => void) {
+    return (valor: T) => {
+      definir(valor);
+      setVisiveis(PAGINA);
+    };
+  }
 
   const semEstrutura = !dados.contas.length;
 
@@ -89,26 +105,19 @@ export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
   }, [filtradas]);
 
   function exportarCsv() {
-    const cabecalho = 'data;descricao;categoria;conta;tipo;status;valor';
-    const linhas = filtradas.map((tx) =>
-      [
+    baixarCsv(
+      `transacoes-${hojeIso()}.csv`,
+      ['Data', 'Descrição', 'Categoria', 'Conta', 'Tipo', 'Status', 'Valor'],
+      filtradas.map((tx) => [
         formatDate(tx.data_transacao),
-        tx.descricao.replaceAll(';', ','),
+        tx.descricao,
         dados.categorias.find((item) => item.id === tx.categoria_id)?.nome ?? '',
         dados.contas.find((item) => item.id === tx.conta_id)?.nome ?? '',
-        tx.tipo,
-        tx.status,
-        tx.valor.toFixed(2).replace('.', ','),
-      ].join(';'),
+        rotuloTipo[tx.tipo],
+        rotuloStatus[tx.status],
+        numeroCsv(tx.valor),
+      ]),
     );
-
-    const blob = new Blob([`${cabecalho}\n${linhas.join('\n')}`], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `transacoes-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
     toast.success(`${filtradas.length} transação(ões) exportada(s).`);
   }
 
@@ -128,11 +137,14 @@ export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
   }
 
   async function alternarStatus(transacao: Transaction) {
+    if (alternandoId) return;
     const novo: TransactionStatus = transacao.status === 'EFETIVADA' ? 'PENDENTE' : 'EFETIVADA';
+    setAlternandoId(transacao.id);
     const resposta = await chamarApi(`/api/financas/transacoes/${transacao.id}`, {
       method: 'PATCH',
       body: JSON.stringify({ status: novo }),
     });
+    setAlternandoId(null);
 
     if (!resposta.ok) {
       toast.error(resposta.erro);
@@ -151,7 +163,7 @@ export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
         descricao="Toda transação pertence a uma conta. Crie a primeira em Saldo geral & Carteira e volte aqui."
         acao={
           <Button asChild>
-            <a href="/contas">Ir para Saldo geral</a>
+            <Link href="/contas">Ir para Saldo geral</Link>
           </Button>
         }
       />
@@ -188,10 +200,7 @@ export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
               <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-onyx-500" />
               <Input
                 value={busca}
-                onChange={(event) => {
-                  setBusca(event.target.value);
-                  setVisiveis(PAGINA);
-                }}
+                onChange={(event) => filtrar(setBusca)(event.target.value)}
                 placeholder="Buscar transação, categoria ou conta"
                 className="pl-9"
                 aria-label="Buscar transações"
@@ -203,7 +212,7 @@ export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
               aria-label="Tipo"
               data-dica="Tipo"
               value={tipo}
-              onChange={(e) => setTipo(e.target.value as TipoFiltro)}
+              onChange={(e) => filtrar(setTipo)(e.target.value as TipoFiltro)}
             >
               <option value="TODOS">Todos os tipos</option>
               <option value="RECEITA">Receitas</option>
@@ -214,7 +223,7 @@ export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
               aria-label="Conta"
               data-dica="Conta"
               value={conta}
-              onChange={(e) => setConta(e.target.value)}
+              onChange={(e) => filtrar(setConta)(e.target.value)}
             >
               <option value="TODAS">Todas as contas</option>
               {dados.contas.map((item) => (
@@ -228,7 +237,7 @@ export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
               aria-label="Status"
               data-dica="Status"
               value={status}
-              onChange={(e) => setStatus(e.target.value as StatusFiltro)}
+              onChange={(e) => filtrar(setStatus)(e.target.value as StatusFiltro)}
             >
               <option value="TODOS">Todos os status</option>
               <option value="EFETIVADA">Efetivadas</option>
@@ -300,10 +309,14 @@ export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
                           <button
                             type="button"
                             onClick={() => alternarStatus(tx)}
+                            disabled={alternandoId === tx.id}
+                            aria-label={`${rotuloStatus[tx.status]} — clique para alternar`}
                             data-dica="Alternar status"
-                            className="cursor-pointer"
+                            className="cursor-pointer rounded-full transition disabled:cursor-wait disabled:opacity-50"
                           >
-                            <Badge tone={tx.status === 'EFETIVADA' ? 'success' : 'warning'}>{tx.status}</Badge>
+                            <Badge tone={tx.status === 'EFETIVADA' ? 'success' : 'warning'}>
+                              {rotuloStatus[tx.status]}
+                            </Badge>
                           </button>
                         </td>
                         <td
@@ -314,22 +327,12 @@ export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex justify-end gap-2">
-                            <button
-                              aria-label="Editar transação"
-                              data-dica="Editar transação"
-                              onClick={() => setEditando(tx)}
-                              className="rounded-lg border border-gold-500/20 p-2 text-onyx-300 transition hover:border-gold-500/50 hover:text-gold-200"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              aria-label="Excluir transação"
-                              data-dica="Excluir transação"
-                              onClick={() => setRemovendo(tx)}
-                              className="rounded-lg border border-rose-500/25 p-2 text-rose-300 transition hover:bg-rose-500/15"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            <IconButton label={`Editar ${tx.descricao}`} onClick={() => setEditando(tx)}>
+                              <Pencil />
+                            </IconButton>
+                            <IconButton label={`Excluir ${tx.descricao}`} tone="danger" onClick={() => setRemovendo(tx)}>
+                              <Trash2 />
+                            </IconButton>
                           </div>
                         </td>
                       </tr>
@@ -368,7 +371,7 @@ export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
                 Nova transação
               </Button>
               <Button asChild variant="outline">
-                <a href="/importar">Importar extrato</a>
+                <Link href="/importar">Importar extrato</Link>
               </Button>
             </div>
           }
@@ -376,6 +379,7 @@ export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
       )}
 
       <TransacaoDialog
+        key={editando?.id ?? (criando ? 'nova' : 'fechado')}
         aberto={criando || Boolean(editando)}
         transacao={editando}
         dados={dados}
@@ -386,24 +390,19 @@ export function TransactionsView({ dados }: { dados: DadosFinanceiros }) {
         onSalvo={() => router.refresh()}
       />
 
-      <Dialog open={Boolean(removendo)} onOpenChange={(aberto) => !aberto && setRemovendo(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Excluir transação</DialogTitle>
-            <DialogDescription>
-              <strong className="text-onyx-100">{removendo?.descricao}</strong> será removida do extrato.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="subtle" onClick={() => setRemovendo(null)}>
-              Cancelar
-            </Button>
-            <Button variant="destructive" disabled={pendente} onClick={() => removendo && remover(removendo)}>
-              {pendente ? 'Excluindo…' : 'Excluir'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        aberto={Boolean(removendo)}
+        titulo="Excluir transação"
+        descricao={
+          <>
+            <strong className="text-onyx-100">{removendo?.descricao}</strong> será removida do extrato.
+          </>
+        }
+        rotuloConfirmar="Excluir"
+        pendente={pendente}
+        onConfirmar={() => removendo && remover(removendo)}
+        onFechar={() => setRemovendo(null)}
+      />
     </div>
   );
 }
@@ -460,13 +459,7 @@ function TransacaoDialog({
   }
 
   return (
-    <Dialog
-      open={aberto}
-      onOpenChange={(estado) => {
-        if (!estado) onFechar();
-        else setTipo(transacao?.tipo ?? 'DESPESA');
-      }}
-    >
+    <Dialog open={aberto} onOpenChange={(estado) => !estado && onFechar()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{transacao ? 'Editar transação' : 'Nova transação'}</DialogTitle>
@@ -565,8 +558,7 @@ function TransacaoDialog({
             <Button type="button" variant="subtle" onClick={onFechar}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={pendente} className="gap-2">
-              {pendente ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
+            <Button type="submit" carregando={pendente}>
               {transacao ? 'Salvar' : 'Lançar'}
             </Button>
           </DialogFooter>

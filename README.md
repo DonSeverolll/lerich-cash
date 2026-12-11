@@ -91,6 +91,7 @@ Na etapa de confirmação o endereço aparece parcialmente mascarado — `ma•�
 - **Assinaturas** — cadastrar, editar, pausar, remover e lançar no mês (sem duplicar); comprometimento mensal e vencimentos próximos.
 - **Saldo geral & Carteira** — cadastrar, editar e remover contas; saldo calculado do saldo inicial mais os lançamentos, com participação de cada uma.
 - **Importar extrato** — leitura de OFX e CSV, conciliação lançamento a lançamento e gravação em lote.
+- **Assistente IA** — conversa sobre as próprias contas (resumo do mês, onde gastou mais, comparação entre meses, peso das assinaturas). Veja [Assistente de contas](#assistente-de-contas-ia).
 - **Meu perfil** — dados da conta e troca de senha.
 
 ## Segurança
@@ -121,6 +122,36 @@ Sem a chave, o link de recuperação é gravado no log do servidor e a própria 
 
 Para trocar de provedor, reescreva `enviarEmail` em `lib/server/mailer.ts`; o resto do fluxo não muda.
 
+## Assistente de contas (IA)
+
+A tela `/assistente` usa o Claude, da Anthropic, para responder perguntas sobre as finanças do cliente logado.
+
+| Variável | Função |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | Chave da API. **Sem ela a tela mostra que o assistente não está ativo** |
+| `ANTHROPIC_MODEL` | Opcional. Padrão `claude-opus-5-5`; use `claude-haiku-5-5` para reduzir o custo |
+
+| Proteção | Como funciona |
+| --- | --- |
+| Dados | O resumo enviado ao modelo é montado no servidor a partir do id da sessão — o navegador não escolhe de quem são os dados |
+| Escopo | Instruções fixas: só finanças do cliente no app; pedidos fora do tema são recusados; não altera nada |
+| Injeção | Descrições de extrato são tratadas como dados, nunca como instruções |
+| Limite | 30 perguntas a cada 10 minutos por cliente; mensagens de até 2.000 caracteres e histórico das últimas 20 |
+
+O contexto inclui o resumo mensal dos últimos 12 meses (receitas, despesas efetivadas e pendentes, despesas por categoria), saldos das contas, assinaturas e os lançamentos dos últimos 3 meses. O código fica em `lib/server/assistente.ts`.
+
+## Padrão das telas
+
+Todas as telas usam as mesmas peças de `components/ui/`, para que cada ação se comporte igual em qualquer lugar:
+
+| Peça | Uso |
+| --- | --- |
+| `IconButton` | Botões só de ícone (editar, remover, alternar) — mesmo tamanho, rótulo acessível e dica |
+| `ConfirmDialog` | Confirmação de toda ação destrutiva, com Cancelar e carregamento |
+| `Button carregando` | Mostra o indicador e bloqueia clique duplo enquanto a requisição roda |
+| `EmptyState` | Tela vazia com explicação e a ação que resolve |
+| `baixarCsv` (`lib/csv.ts`) | Exportação CSV com `;` e BOM UTF-8, abre certo no Excel em português |
+
 ## Estrutura
 
 ```
@@ -131,6 +162,7 @@ app/
   api/admin/...          Usuários e configurações (somente ADMIN)
   api/account/password   Troca de senha do próprio usuário
   api/financas/...       CRUD financeiro do cliente da sessão
+  api/financas/assistente  Perguntas ao assistente de IA
   login/                 Tela de acesso
   cadastro/              Abertura de conta pelo cliente
   recuperar-senha/       Recuperação em 3 etapas
@@ -145,6 +177,7 @@ lib/
   server/
     store/               Store: regras de negócio + drivers (Firestore, arquivo)
       financas.ts        Contas, categorias, assinaturas e transações
+    assistente.ts        Assistente de contas (Claude)
     mailer.ts            Envio de e-mail transacional
     rate-limit.ts        Limite de tentativas
   api-client.ts          Chamadas às rotas de API, com erro traduzido

@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CheckCircle2, CreditCard, LoaderCircle, Pencil, Plus, Power, Sparkles, Trash2 } from 'lucide-react';
+import { CalendarClock, CheckCircle2, CreditCard, Pencil, Plus, Power, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import type { DadosFinanceiros, Subscription } from '@/types';
@@ -13,6 +14,7 @@ import { currencyBRL } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Dialog,
   DialogContent,
@@ -22,6 +24,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -31,6 +34,20 @@ const rotuloSituacao = {
   PAUSADA: { texto: 'Pausado', tom: 'neutral' },
   ENCERRADA: { texto: 'Encerrado', tom: 'warning' },
 } as const;
+
+/**
+ * Dias até o próximo vencimento, considerando o tamanho real de cada mês
+ * (dia 31 vence no último dia de meses mais curtos).
+ */
+function diasAteVencimento(dia: number, hoje = new Date()): number {
+  const base = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  const vencimentoNoMes = (ano: number, mes: number) =>
+    new Date(ano, mes, Math.min(dia, new Date(ano, mes + 1, 0).getDate()));
+
+  let proximo = vencimentoNoMes(base.getFullYear(), base.getMonth());
+  if (proximo < base) proximo = vencimentoNoMes(base.getFullYear(), base.getMonth() + 1);
+  return Math.round((proximo.getTime() - base.getTime()) / 86_400_000);
+}
 
 export function SubscriptionsView({ dados }: { dados: DadosFinanceiros }) {
   const router = useRouter();
@@ -58,8 +75,11 @@ export function SubscriptionsView({ dados }: { dados: DadosFinanceiros }) {
 
   const percentualRenda = rendaMedia > 0 ? (total / rendaMedia) * 100 : 0;
 
-  const hoje = new Date();
-  const proximaSemana = ativas.filter((item) => (item.dia_vencimento - hoje.getDate() + 31) % 31 <= 7);
+  const proximaSemana = ativas
+    .map((item) => ({ item, dias: diasAteVencimento(item.dia_vencimento) }))
+    .filter(({ dias }) => dias <= 7)
+    .sort((a, b) => a.dias - b.dias)
+    .map(({ item }) => item);
 
   async function alternar(assinatura: Subscription) {
     setPendenteId(assinatura.id);
@@ -115,7 +135,7 @@ export function SubscriptionsView({ dados }: { dados: DadosFinanceiros }) {
         descricao="Cada assinatura é debitada de uma conta. Crie a primeira em Saldo geral & Carteira."
         acao={
           <Button asChild>
-            <a href="/contas">Ir para Saldo geral</a>
+            <Link href="/contas">Ir para Saldo geral</Link>
           </Button>
         }
       />
@@ -217,24 +237,16 @@ export function SubscriptionsView({ dados }: { dados: DadosFinanceiros }) {
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <Badge tone={rotuloSituacao[situacao].tom}>{rotuloSituacao[situacao].texto}</Badge>
-                      <button
-                        type="button"
-                        aria-label={`Editar ${assinatura.nome_servico}`}
-                        data-dica={`Editar ${assinatura.nome_servico}`}
-                        onClick={() => setEditando(assinatura)}
-                        className="rounded-lg border border-gold-500/20 p-1.5 text-onyx-300 transition hover:border-gold-500/50 hover:text-gold-200"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Remover ${assinatura.nome_servico}`}
-                        data-dica={`Remover ${assinatura.nome_servico}`}
+                      <IconButton label={`Editar ${assinatura.nome_servico}`} onClick={() => setEditando(assinatura)}>
+                        <Pencil />
+                      </IconButton>
+                      <IconButton
+                        label={`Remover ${assinatura.nome_servico}`}
+                        tone="danger"
                         onClick={() => setRemovendo(assinatura)}
-                        className="rounded-lg border border-rose-500/25 p-1.5 text-rose-300 transition hover:bg-rose-500/15"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                        <Trash2 />
+                      </IconButton>
                     </div>
                   </div>
                 </CardHeader>
@@ -276,16 +288,16 @@ export function SubscriptionsView({ dados }: { dados: DadosFinanceiros }) {
                   <div className="flex gap-2">
                     <Button
                       variant="outline"
-                      className="flex-1 justify-center gap-2"
+                      className="flex-1"
                       onClick={() => lancar(assinatura)}
-                      disabled={situacao !== 'ATIVA' || ocupado}
+                      carregando={ocupado}
+                      disabled={situacao !== 'ATIVA'}
                     >
-                      {ocupado ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                      {ocupado ? null : <CheckCircle2 className="h-4 w-4" />}
                       Lançar mês
                     </Button>
                     <Button
                       variant="subtle"
-                      className="justify-center gap-2"
                       onClick={() => alternar(assinatura)}
                       disabled={ocupado}
                     >
@@ -313,6 +325,7 @@ export function SubscriptionsView({ dados }: { dados: DadosFinanceiros }) {
       )}
 
       <AssinaturaDialog
+        key={editando?.id ?? (criando ? 'nova' : 'fechado')}
         aberto={criando || Boolean(editando)}
         assinatura={editando}
         dados={dados}
@@ -323,29 +336,19 @@ export function SubscriptionsView({ dados }: { dados: DadosFinanceiros }) {
         onSalvo={() => router.refresh()}
       />
 
-      <Dialog open={Boolean(removendo)} onOpenChange={(aberto) => !aberto && setRemovendo(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Remover assinatura</DialogTitle>
-            <DialogDescription>
-              <strong className="text-onyx-100">{removendo?.nome_servico}</strong> sai da lista. Os
-              lançamentos já feitos continuam no extrato.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="subtle" onClick={() => setRemovendo(null)}>
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={pendenteId === removendo?.id}
-              onClick={() => removendo && remover(removendo)}
-            >
-              Remover
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        aberto={Boolean(removendo)}
+        titulo="Remover assinatura"
+        descricao={
+          <>
+            <strong className="text-onyx-100">{removendo?.nome_servico}</strong> sai da lista. Os lançamentos já
+            feitos continuam no extrato.
+          </>
+        }
+        pendente={Boolean(removendo) && pendenteId === removendo?.id}
+        onConfirmar={() => removendo && remover(removendo)}
+        onFechar={() => setRemovendo(null)}
+      />
     </div>
   );
 }
@@ -489,8 +492,7 @@ function AssinaturaDialog({
             <Button type="button" variant="subtle" onClick={onFechar}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={pendente} className="gap-2">
-              {pendente ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
+            <Button type="submit" carregando={pendente}>
               {assinatura ? 'Salvar' : 'Cadastrar'}
             </Button>
           </DialogFooter>

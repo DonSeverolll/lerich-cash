@@ -5,6 +5,7 @@ import { Download, Search, ShieldAlert } from 'lucide-react';
 
 import type { AuditAction, AuditLog } from '@/types';
 
+import { baixarCsv, hojeIso } from '@/lib/csv';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -40,24 +41,17 @@ export function AdminAuditView({ logs }: { logs: AuditLog[] }) {
   const falhas = logs.filter((log) => log.action === 'LOGIN_FALHA').length;
 
   function exportCsv() {
-    const header = 'data;acao;autor;alvo;detalhe';
-    const rows = filtered.map((log) =>
-      [
+    baixarCsv(
+      `auditoria-lerich-finance-${hojeIso()}.csv`,
+      ['Data', 'Ação', 'Autor', 'Alvo', 'Detalhe'],
+      filtered.map((log) => [
         new Date(log.created_at).toLocaleString('pt-BR'),
         meta[log.action].label,
         log.actor,
         log.target ?? '',
-        log.detalhe.replaceAll(';', ','),
-      ].join(';'),
+        log.detalhe,
+      ]),
     );
-
-    const blob = new Blob([`${header}\n${rows.join('\n')}`], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `auditoria-lerich-finance-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
   }
 
   return (

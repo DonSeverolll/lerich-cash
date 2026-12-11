@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   ArrowUpRight,
+  Bot,
   CreditCard,
   LayoutDashboard,
   Landmark,
@@ -44,6 +45,7 @@ const clientNav: NavItem[] = [
     description: 'Bancos, carteiras e saldo consolidado',
   },
   { href: '/importar', label: 'Importar extrato', icon: ArrowUpRight, description: 'OFX e CSV' },
+  { href: '/assistente', label: 'Assistente IA', icon: Bot, description: 'Resumo e dúvidas sobre suas contas' },
 ];
 
 const adminNav: NavItem[] = [
