@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowDownRight, ArrowUpRight, Landmark, LoaderCircle, Pencil, Plus, Trash2, TrendingUp } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Landmark, Pencil, Plus, Trash2, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 
 import type { Account, AccountType, DadosFinanceiros } from '@/types';
@@ -13,6 +13,7 @@ import { cn, currencyBRL } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Dialog,
   DialogContent,
@@ -22,6 +23,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -146,24 +148,12 @@ export function AccountsView({ dados }: { dados: DadosFinanceiros }) {
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        aria-label={`Editar ${conta.nome}`}
-                        data-dica={`Editar ${conta.nome}`}
-                        onClick={() => setEditando(conta)}
-                        className="rounded-lg border border-gold-500/20 p-2 text-onyx-300 transition hover:border-gold-500/50 hover:text-gold-200"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Remover ${conta.nome}`}
-                        data-dica={`Remover ${conta.nome}`}
-                        onClick={() => setRemovendo(conta)}
-                        className="rounded-lg border border-rose-500/25 p-2 text-rose-300 transition hover:bg-rose-500/15"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <IconButton label={`Editar ${conta.nome}`} onClick={() => setEditando(conta)}>
+                        <Pencil />
+                      </IconButton>
+                      <IconButton label={`Remover ${conta.nome}`} tone="danger" onClick={() => setRemovendo(conta)}>
+                        <Trash2 />
+                      </IconButton>
                     </div>
                   </div>
 
@@ -221,6 +211,7 @@ export function AccountsView({ dados }: { dados: DadosFinanceiros }) {
       )}
 
       <ContaDialog
+        key={editando?.id ?? (criando ? 'nova' : 'fechado')}
         aberto={criando || Boolean(editando)}
         conta={editando}
         onFechar={() => {
@@ -230,25 +221,19 @@ export function AccountsView({ dados }: { dados: DadosFinanceiros }) {
         onSalvo={() => router.refresh()}
       />
 
-      <Dialog open={Boolean(removendo)} onOpenChange={(aberto) => !aberto && setRemovendo(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Remover conta</DialogTitle>
-            <DialogDescription>
-              A conta <strong className="text-onyx-100">{removendo?.nome}</strong> será apagada. Contas com
-              lançamentos não podem ser removidas.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="subtle" onClick={() => setRemovendo(null)}>
-              Cancelar
-            </Button>
-            <Button variant="destructive" disabled={pendente} onClick={() => removendo && remover(removendo)}>
-              {pendente ? 'Removendo…' : 'Remover'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        aberto={Boolean(removendo)}
+        titulo="Remover conta"
+        descricao={
+          <>
+            A conta <strong className="text-onyx-100">{removendo?.nome}</strong> será apagada. Contas com
+            lançamentos não podem ser removidas.
+          </>
+        }
+        pendente={pendente}
+        onConfirmar={() => removendo && remover(removendo)}
+        onFechar={() => setRemovendo(null)}
+      />
     </div>
   );
 }
@@ -384,8 +369,7 @@ function ContaDialog({
             <Button type="button" variant="subtle" onClick={onFechar}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={pendente} className="gap-2">
-              {pendente ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
+            <Button type="submit" carregando={pendente}>
               {conta ? 'Salvar' : 'Criar conta'}
             </Button>
           </DialogFooter>

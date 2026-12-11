@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowUpToLine, CheckCircle2, FileText, Trash2, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
@@ -14,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 
@@ -122,7 +124,7 @@ export function ImportView({ contas, categorias }: { contas: Account[]; categori
         descricao="Os lançamentos importados precisam ser atribuídos a uma conta."
         acao={
           <Button asChild>
-            <a href="/contas">Ir para Saldo geral</a>
+            <Link href="/contas">Ir para Saldo geral</Link>
           </Button>
         }
       />
@@ -264,29 +266,18 @@ export function ImportView({ contas, categorias }: { contas: Account[]; categori
                         ))}
                     </Select>
 
-                    <button
-                      type="button"
-                      aria-label={aprovado ? 'Remover da seleção' : 'Incluir na seleção'}
-                      data-dica={aprovado ? 'Remover da seleção' : 'Incluir na seleção'}
+                    <IconButton
+                      label={aprovado ? 'Remover da seleção' : 'Incluir na seleção'}
+                      tone={aprovado ? 'active' : 'neutral'}
+                      aria-pressed={aprovado}
                       onClick={() => alternarAprovacao(item.id)}
-                      className={`rounded-xl border p-2 transition ${
-                        aprovado
-                          ? 'border-gold-500/40 bg-gold-500/15 text-gold-200'
-                          : 'border-onyx-50/10 text-onyx-500 hover:text-gold-200'
-                      }`}
                     >
-                      <CheckCircle2 className="h-4 w-4" />
-                    </button>
+                      <CheckCircle2 />
+                    </IconButton>
 
-                    <button
-                      type="button"
-                      aria-label="Descartar lançamento"
-                      data-dica="Descartar lançamento"
-                      onClick={() => descartar(item.id)}
-                      className="rounded-xl border border-rose-500/25 p-2 text-rose-300 transition hover:bg-rose-500/15"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <IconButton label="Descartar lançamento" tone="danger" onClick={() => descartar(item.id)}>
+                      <Trash2 />
+                    </IconButton>
                   </div>
                 </div>
               );
@@ -310,7 +301,7 @@ export function ImportView({ contas, categorias }: { contas: Account[]; categori
                 >
                   Limpar
                 </Button>
-                <Button disabled={!selecionados.length || gravando} onClick={confirmar}>
+                <Button disabled={!selecionados.length} carregando={gravando} onClick={confirmar}>
                   {gravando ? 'Gravando…' : 'Confirmar importação'}
                 </Button>
               </div>

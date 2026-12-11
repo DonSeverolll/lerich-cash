@@ -576,7 +576,13 @@ body::before {
   não leem o texto duas vezes.
   ============================================================================
 */
-[data-dica] {
+/*
+  `:where` zera a especificidade: o balão precisa de um pai posicionado, mas
+  quem já é `absolute`/`fixed` (o X dos diálogos, o fundo do menu no celular)
+  não pode virar `relative` — senão o X caía no rodapé do diálogo e tocar fora
+  do menu deixava de fechá-lo.
+*/
+:where([data-dica]) {
   position: relative;
 }
 

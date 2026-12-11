@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react';
 import {
   KeyRound,
-  LoaderCircle,
   Pencil,
   Plus,
   Search,
@@ -20,6 +19,7 @@ import { formatDate } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Dialog,
   DialogContent,
@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { IconButton } from '@/components/ui/icon-button';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 
@@ -208,21 +209,23 @@ export function AdminUsersView({ initialUsers, currentUserId }: AdminUsersViewPr
                       </td>
                       <td className="px-5 py-4 text-onyx-200">{user.plano}</td>
                       <td className="px-5 py-4">
-                        <Badge tone={user.status === 'ATIVO' ? 'success' : 'danger'}>{user.status}</Badge>
+                        <Badge tone={user.status === 'ATIVO' ? 'success' : 'danger'}>
+                          {user.status === 'ATIVO' ? 'Ativo' : 'Suspenso'}
+                        </Badge>
                       </td>
                       <td className="px-5 py-4 text-onyx-300">
                         {user.last_login_at ? formatDate(user.last_login_at) : '—'}
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex justify-end gap-1.5">
-                          <IconButton label="Editar" onClick={() => setEditing(user)} disabled={busy}>
-                            <Pencil className="h-3.5 w-3.5" />
+                          <IconButton label={`Editar @${user.username}`} onClick={() => setEditing(user)} disabled={busy}>
+                            <Pencil />
                           </IconButton>
-                          <IconButton label="Redefinir senha" onClick={() => setResetting(user)} disabled={busy}>
-                            <KeyRound className="h-3.5 w-3.5" />
+                          <IconButton label={`Redefinir senha de @${user.username}`} onClick={() => setResetting(user)} disabled={busy}>
+                            <KeyRound />
                           </IconButton>
                           <IconButton
-                            label={user.status === 'ATIVO' ? 'Suspender' : 'Reativar'}
+                            label={`${user.status === 'ATIVO' ? 'Suspender' : 'Reativar'} @${user.username}`}
                             disabled={busy || user.id === currentUserId}
                             onClick={() =>
                               patchUser(
@@ -233,18 +236,18 @@ export function AdminUsersView({ initialUsers, currentUserId }: AdminUsersViewPr
                             }
                           >
                             {user.status === 'ATIVO' ? (
-                              <UserX className="h-3.5 w-3.5" />
+                              <UserX />
                             ) : (
-                              <UserCheck className="h-3.5 w-3.5" />
+                              <UserCheck />
                             )}
                           </IconButton>
                           <IconButton
-                            label="Remover"
+                            label={`Remover @${user.username}`}
                             tone="danger"
                             disabled={busy || user.id === currentUserId}
                             onClick={() => setRemoving(user)}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 />
                           </IconButton>
                         </div>
                       </td>
@@ -289,55 +292,24 @@ export function AdminUsersView({ initialUsers, currentUserId }: AdminUsersViewPr
         }}
       />
 
-      <Dialog open={Boolean(removing)} onOpenChange={(open) => !open && setRemoving(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Remover usuário</DialogTitle>
-            <DialogDescription>
-              A conta <strong className="text-onyx-100">@{removing?.username}</strong> será apagada. Esta ação
-              não pode ser desfeita.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="subtle" onClick={() => setRemoving(null)}>
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={pendingId === removing?.id}
-              onClick={() => removing && handleDelete(removing)}
-            >
-              {pendingId === removing?.id ? 'Removendo…' : 'Remover definitivamente'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        aberto={Boolean(removing)}
+        titulo="Remover usuário"
+        descricao={
+          <>
+            A conta <strong className="text-onyx-100">@{removing?.username}</strong> será apagada. Esta ação não
+            pode ser desfeita.
+          </>
+        }
+        rotuloConfirmar="Remover definitivamente"
+        pendente={Boolean(removing) && pendingId === removing?.id}
+        onConfirmar={() => removing && handleDelete(removing)}
+        onFechar={() => setRemoving(null)}
+      />
     </div>
   );
 }
 
-function IconButton({
-  children,
-  label,
-  tone = 'neutral',
-  ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tone?: 'neutral' | 'danger' }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      data-dica={label}
-      className={
-        tone === 'danger'
-          ? 'rounded-lg border border-rose-500/25 p-2 text-rose-300 transition hover:bg-rose-500/15 disabled:opacity-40'
-          : 'rounded-lg border border-gold-500/20 p-2 text-onyx-300 transition hover:border-gold-500/50 hover:text-gold-200 disabled:opacity-40'
-      }
-      {...props}
-    >
-      {children}
-    </button>
-  );
-}
 
 /* ---------- Criação ---------- */
 
@@ -473,8 +445,8 @@ function CreateUserDialog({
             <Button type="button" variant="subtle" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={pending} className="gap-2">
-              {pending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            <Button type="submit" carregando={pending}>
+              {pending ? null : <Plus className="h-4 w-4" />}
               Criar usuário
             </Button>
           </DialogFooter>

@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { SESSION_COOKIE, verifySessionToken } from '@/lib/auth/token';
 
 /** Rotas do cliente autenticado. */
-const CLIENT_PREFIXES = ['/dashboard', '/transacoes', '/assinaturas', '/contas', '/importar', '/perfil'];
+const CLIENT_PREFIXES = ['/dashboard', '/transacoes', '/assinaturas', '/contas', '/importar', '/assistente', '/perfil'];
 /** Rotas exclusivas do administrador. */
 const ADMIN_PREFIXES = ['/admin'];
 
@@ -51,6 +51,7 @@ export const config = {
     '/assinaturas/:path*',
     '/contas/:path*',
     '/importar/:path*',
+    '/assistente/:path*',
     '/perfil/:path*',
   ],
 };
